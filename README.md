@@ -55,27 +55,6 @@ transaction is flagged as physically impossible.
 - Kafka Streams
 - Maven
 
-## Running Locally
-
-**1. Start Kafka**
-```bash
-# Set heap options to bypass wmic issue on Windows 11
-set KAFKA_HEAP_OPTS=-Xmx1G -Xms1G
-
-# Start Kafka in KRaft mode
-D:\Kafka\bin\windows\kafka-server-start.bat D:\Kafka\config\server.properties
-```
-
-**2. Create Topics**
-```bash
-kafka-topics.bat --create --topic transactions --bootstrap-server localhost:9092 --partitions 3 --replication-factor 1
-kafka-topics.bat --create --topic fraud-alerts --bootstrap-server localhost:9092 --partitions 3 --replication-factor 1
-```
-
-**3. Run the Application**
-```bash
-mvn spring-boot:run
-```
 
 ## 4. Simulate Transactions
 
@@ -131,6 +110,15 @@ fraud:
     velocity-transaction-count: 5
     velocity-window-seconds: 60
 ```
+##Running the full stack
+```bash
+cd D:\FraudShield
+docker-compose up -d
+mvn spring-boot:run
+```
+
+Open Grafana at `http://localhost:3000` (admin/Sneha@1485)
+
 ## Monitoring
 
 FraudShield exposes real-time metrics via Prometheus and Grafana.
@@ -151,14 +139,7 @@ FraudShield exposes real-time metrics via Prometheus and Grafana.
 - Risk Level Distribution (pie chart)
 - Transaction Rate per Minute (time series)
 
-**Running the full stack:**
-```bash
-cd D:\FraudShield
-docker-compose up -d
-mvn spring-boot:run
-```
 
-Open Grafana at `http://localhost:3000` (admin/Sneha@1485)
 ## Project Structure
 ```
 src/main/java/com/example/fraud_detection_system/
@@ -176,5 +157,5 @@ src/main/java/com/example/fraud_detection_system/
 - Risk scoring engine — weighted score instead of binary fraud/not-fraud (done)
 - Redis-backed behavioral state — track user history across sessions
 - Additional rules — merchant anomaly, device fingerprinting, card testing detection
-- Prometheus + Grafana dashboard for fraud metrics
+- Prometheus + Grafana dashboard for fraud metrics(done) 
 - ML-based anomaly detection
