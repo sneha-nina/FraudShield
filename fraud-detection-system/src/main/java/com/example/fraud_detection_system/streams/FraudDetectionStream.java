@@ -1,5 +1,6 @@
 package com.example.fraud_detection_system.streams;
 
+import com.example.fraud_detection_system.metrics.FraudMetricsService;
 import com.example.fraud_detection_system.model.FraudAlert;
 import com.example.fraud_detection_system.model.RiskScore;
 import com.example.fraud_detection_system.model.Transaction;
@@ -33,11 +34,13 @@ public class FraudDetectionStream {
     private static final String VELOCITY_STORE = "velocity-count-store";
 
     private final RiskScoreEngine riskScoreEngine;
+    private final FraudMetricsService metricsService;
 
-    public FraudDetectionStream(RiskScoreEngine riskScoreEngine) {
+    public FraudDetectionStream(RiskScoreEngine riskScoreEngine,
+                                FraudMetricsService metricsService) {
         this.riskScoreEngine = riskScoreEngine;
+        this.metricsService = metricsService;
     }
-
     @Autowired
     public void buildPipeline(StreamsBuilder streamsBuilder) {
         JsonSerde<Transaction> transactionSerde = new JsonSerde<>(Transaction.class);
@@ -78,6 +81,7 @@ public class FraudDetectionStream {
                     @Override
                     public void process(Record<String, Transaction> record) {
                         Transaction transaction = record.value();
+                        metricsService.incrementTotalTransactions();
                         String userId = transaction.userId();
                         long currentTimestamp = transaction.timestamp().toEpochMilli();
 
@@ -137,6 +141,10 @@ public class FraudDetectionStream {
                                     Instant.now());
 
                             context.forward(new Record<>(userId, alert, currentTimestamp));
+
+                            // Track metrics
+                            metricsService.incrementRiskLevel(riskScore.riskLevel().name());
+                            riskScore.triggeredRules().forEach(metricsService::incrementFraudAlert);
                         }
 
                         // Always update location store

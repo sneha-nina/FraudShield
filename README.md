@@ -131,7 +131,34 @@ fraud:
     velocity-transaction-count: 5
     velocity-window-seconds: 60
 ```
+## Monitoring
 
+FraudShield exposes real-time metrics via Prometheus and Grafana.
+
+**Stack:**
+- Spring Boot Actuator + Micrometer — exposes metrics at `/actuator/prometheus`
+- Prometheus — scrapes metrics every 15 seconds
+- Grafana — visualizes metrics on a live dashboard
+
+**Custom Metrics:**
+- `fraudshield_transactions_total` — total transactions processed
+- `fraudshield_fraud_alerts_total` — fraud alerts by rule type
+- `fraudshield_risk_level_total` — alerts by risk level (LOW/MEDIUM/HIGH)
+
+**Dashboard Panels:**
+- Total Transactions (real-time counter)
+- Fraud Alerts by Rule (bar chart)
+- Risk Level Distribution (pie chart)
+- Transaction Rate per Minute (time series)
+
+**Running the full stack:**
+```bash
+cd D:\FraudShield
+docker-compose up -d
+mvn spring-boot:run
+```
+
+Open Grafana at `http://localhost:3000` (admin/Sneha@1485)
 ## Project Structure
 ```
 src/main/java/com/example/fraud_detection_system/

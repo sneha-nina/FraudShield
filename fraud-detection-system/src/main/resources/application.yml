@@ -27,6 +27,8 @@ spring:
     streams:
       # Unique ID for this Kafka Streams app — Kafka uses this to track state
       application-id: fraud-detection-streams
+      # State store directory — explicitly set to avoid AppData path issues
+      state-dir: D:/FraudShield/fraud-detection-system/kafka-streams-state
       # Default serializer for stream keys
       default-key-serde: org.apache.kafka.common.serialization.Serdes$StringSerde
       # Default serializer for stream values
@@ -45,10 +47,15 @@ fraud:
     # Rule 2: sliding window size in seconds
     velocity-window-seconds: 60
 
-streams:
-  application-id: fraud-detection-streams
-  state-dir: D:/FraudShield/fraud-detection-system/kafka-streams-state
-  default-key-serde: org.apache.kafka.common.serialization.Serdes$StringSerde
-  default-value-serde: org.springframework.kafka.support.serializer.JsonSerde
-  properties:
-    default.deserialization.exception.handler: org.apache.kafka.streams.errors.LogAndContinueExceptionHandler
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health, info, prometheus, metrics
+  endpoint:
+    prometheus:
+      enabled: true
+  metrics:
+    export:
+      prometheus:
+        enabled: true
