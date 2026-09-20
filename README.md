@@ -110,7 +110,8 @@ fraud:
     velocity-transaction-count: 5
     velocity-window-seconds: 60
 ```
-##Running the full stack
+
+## Running the full stack
 ```bash
 cd D:\FraudShield
 docker-compose up -d
