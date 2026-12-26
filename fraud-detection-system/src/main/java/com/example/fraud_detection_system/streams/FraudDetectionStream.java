@@ -31,7 +31,8 @@ public class FraudDetectionStream {
     private static final String INPUT_TOPIC = "transactions";
     private static final String OUTPUT_TOPIC = "fraud-alerts";
     private static final String LOCATION_STORE = "location-state-store";
-    private static final String VELOCITY_STORE = "velocity-count-store";
+    private static final String VELOCITY_STORE = "velocity-window-store";
+    private static final long VELOCITY_WINDOW_MS = 60_000L;
 
     private final RiskScoreEngine riskScoreEngine;
     private final FraudMetricsService metricsService;
@@ -41,12 +42,13 @@ public class FraudDetectionStream {
         this.riskScoreEngine = riskScoreEngine;
         this.metricsService = metricsService;
     }
+
     @Autowired
     public void buildPipeline(StreamsBuilder streamsBuilder) {
         JsonSerde<Transaction> transactionSerde = new JsonSerde<>(Transaction.class);
         JsonSerde<FraudAlert> fraudAlertSerde = new JsonSerde<>(FraudAlert.class);
 
-        // State store — last known location + timestamp per user
+        // State store: last known location + timestamp per user
         StoreBuilder<KeyValueStore<String, String>> locationStoreBuilder =
                 Stores.keyValueStoreBuilder(
                         Stores.persistentKeyValueStore(LOCATION_STORE),
@@ -54,12 +56,12 @@ public class FraudDetectionStream {
                         Serdes.String());
         streamsBuilder.addStateStore(locationStoreBuilder);
 
-        // State store — velocity count per user
-        StoreBuilder<KeyValueStore<String, Long>> velocityStoreBuilder =
+        // State store: recent transaction timestamps per user
+        StoreBuilder<KeyValueStore<String, String>> velocityStoreBuilder =
                 Stores.keyValueStoreBuilder(
                         Stores.persistentKeyValueStore(VELOCITY_STORE),
                         Serdes.String(),
-                        Serdes.Long());
+                        Serdes.String());
         streamsBuilder.addStateStore(velocityStoreBuilder);
 
         // Single processing pipeline
@@ -68,7 +70,7 @@ public class FraudDetectionStream {
                 .process(() -> new Processor<String, Transaction, String, FraudAlert>() {
 
                     private KeyValueStore<String, String> locationStore;
-                    private KeyValueStore<String, Long> velocityStore;
+                    private KeyValueStore<String, String> velocityStore;
                     private ProcessorContext<String, FraudAlert> context;
 
                     @Override
@@ -96,28 +98,11 @@ public class FraudDetectionStream {
                             lastTimestamp = Long.parseLong(parts[1]);
                         }
 
-                        // Read and increment velocity count with time-based reset
-                        Long currentCount = velocityStore.get(userId);
-                        long newCount;
-
-                        if (currentCount == null) {
-                            // First transaction for this user
-                            newCount = 1L;
-                        } else {
-                            // Check if window has expired using last timestamp
-                            long timeDifferenceMs = currentTimestamp - lastTimestamp;
-                            long windowMs = 60 * 1000L;
-
-                            if (timeDifferenceMs > windowMs) {
-                                // Window expired — reset counter
-                                newCount = 1L;
-                            } else {
-                                // Within window — increment
-                                newCount = currentCount + 1;
-                            }
-                        }
-
-                        velocityStore.put(userId, newCount);
+                        // Sliding window: keep only the last 60 seconds
+                        String window = SlidingWindow.add(
+                                velocityStore.get(userId), currentTimestamp, VELOCITY_WINDOW_MS);
+                        velocityStore.put(userId, window);
+                        long newCount = SlidingWindow.count(window);
 
                         // Evaluate all rules via RiskScoreEngine
                         RiskScore riskScore = riskScoreEngine.evaluate(
