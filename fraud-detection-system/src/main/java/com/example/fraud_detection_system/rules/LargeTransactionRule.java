@@ -6,7 +6,6 @@ import org.springframework.stereotype.Component;
 
 @Component
 public class LargeTransactionRule {
-
     private final double threshold;
 
     public LargeTransactionRule(

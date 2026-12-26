@@ -19,14 +19,18 @@ public class RiskScoreEngine {
     private static final int RAPID_TRANSACTION_SCORE = 20;
     private static final int LOCATION_ANOMALY_SCORE = 50;
 
+    private final VelocityRule velocityRule;
     private final LargeTransactionRule largeTransactionRule;
     private final LocationRule locationRule;
 
     public RiskScoreEngine(LargeTransactionRule largeTransactionRule,
-                           LocationRule locationRule) {
+                           LocationRule locationRule,
+                           VelocityRule velocityRule) {
         this.largeTransactionRule = largeTransactionRule;
         this.locationRule = locationRule;
+        this.velocityRule = velocityRule;
     }
+
     public RiskScore evaluate(Transaction transaction,
                               long velocityCount,
                               String lastLocation,
@@ -41,7 +45,7 @@ public class RiskScoreEngine {
         }
 
         // Rule 2 — Rapid Transactions
-        if (velocityCount >= 5) {
+        if (velocityRule.isFraudulent(velocityCount)) {
             totalScore += RAPID_TRANSACTION_SCORE;
             triggeredRules.add("RAPID_TRANSACTIONS");
         }

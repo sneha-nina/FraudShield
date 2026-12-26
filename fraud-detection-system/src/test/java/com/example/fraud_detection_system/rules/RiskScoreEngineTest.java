@@ -23,7 +23,8 @@ class RiskScoreEngineTest {
     void setUp() {
         engine = new RiskScoreEngine(
                 new LargeTransactionRule(10000.0),
-                new LocationRule());
+                new LocationRule(),
+                new VelocityRule(5));
     }
 
     @Test
