@@ -1,3 +1,4 @@
 application.properties
 .env
 notes.txt
+fraud-detection-system/kafka-streams-state/
