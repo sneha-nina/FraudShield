@@ -22,6 +22,7 @@ import org.springframework.kafka.support.serializer.JsonSerde;
 import org.springframework.stereotype.Component;
 
 import java.time.Instant;
+import java.util.List;
 import java.util.UUID;
 
 @Component
@@ -32,6 +33,8 @@ public class FraudDetectionStream {
     private static final String OUTPUT_TOPIC = "fraud-alerts";
     private static final String LOCATION_STORE = "location-state-store";
     private static final String VELOCITY_STORE = "velocity-window-store";
+    private static final String ALERT_STORE = "rapid-alert-store";
+    private static final String RAPID_RULE = "RAPID_TRANSACTIONS";
     private static final long VELOCITY_WINDOW_MS = 60_000L;
 
     private final RiskScoreEngine riskScoreEngine;
@@ -64,6 +67,14 @@ public class FraudDetectionStream {
                         Serdes.String());
         streamsBuilder.addStateStore(velocityStoreBuilder);
 
+        // State store: has the current rapid burst already been reported?
+        StoreBuilder<KeyValueStore<String, String>> alertStoreBuilder =
+                Stores.keyValueStoreBuilder(
+                        Stores.persistentKeyValueStore(ALERT_STORE),
+                        Serdes.String(),
+                        Serdes.String());
+        streamsBuilder.addStateStore(alertStoreBuilder);
+
         // Single processing pipeline
         streamsBuilder
                 .stream(INPUT_TOPIC, Consumed.with(Serdes.String(), transactionSerde))
@@ -71,6 +82,7 @@ public class FraudDetectionStream {
 
                     private KeyValueStore<String, String> locationStore;
                     private KeyValueStore<String, String> velocityStore;
+                    private KeyValueStore<String, String> alertStore;
                     private ProcessorContext<String, FraudAlert> context;
 
                     @Override
@@ -78,6 +90,7 @@ public class FraudDetectionStream {
                         this.context = context;
                         this.locationStore = context.getStateStore(LOCATION_STORE);
                         this.velocityStore = context.getStateStore(VELOCITY_STORE);
+                        this.alertStore = context.getStateStore(ALERT_STORE);
                     }
 
                     @Override
@@ -108,8 +121,17 @@ public class FraudDetectionStream {
                         RiskScore riskScore = riskScoreEngine.evaluate(
                                 transaction, newCount, lastLocation, lastTimestamp);
 
-                        // Only produce alert if score > 0
-                        if (riskScore.totalScore() > 0) {
+                        // A rapid burst is reported once. Other rules always count.
+                        boolean rapid = riskScore.triggeredRules().contains(RAPID_RULE);
+                        boolean alreadyReported = Boolean.parseBoolean(alertStore.get(userId));
+                        List<String> newRules = riskScore.triggeredRules().stream()
+                                .filter(rule -> !(rule.equals(RAPID_RULE) && alreadyReported))
+                                .toList();
+
+                        // Saved for every transaction, so it resets when the burst ends
+                        alertStore.put(userId, Boolean.toString(rapid));
+
+                        if (!newRules.isEmpty()) {
                             log.warn("FRAUD DETECTED — userId: {} | score: {} | level: {} | rules: {}",
                                     userId,
                                     riskScore.totalScore(),
@@ -119,7 +141,7 @@ public class FraudDetectionStream {
                             FraudAlert alert = new FraudAlert(
                                     UUID.randomUUID().toString(),
                                     userId,
-                                    FraudAlert.AlertType.valueOf(riskScore.triggeredRules().get(0)),
+                                    FraudAlert.AlertType.valueOf(newRules.get(0)),
                                     "Risk Score: " + riskScore.totalScore()
                                             + " | Level: " + riskScore.riskLevel()
                                             + " | Rules: " + riskScore.triggeredRules(),
@@ -129,14 +151,14 @@ public class FraudDetectionStream {
 
                             // Track metrics
                             metricsService.incrementRiskLevel(riskScore.riskLevel().name());
-                            riskScore.triggeredRules().forEach(metricsService::incrementFraudAlert);
+                            newRules.forEach(metricsService::incrementFraudAlert);
                         }
 
                         // Always update location store
                         locationStore.put(userId,
                                 transaction.location() + "|" + currentTimestamp);
                     }
-                }, LOCATION_STORE, VELOCITY_STORE)
+                }, LOCATION_STORE, VELOCITY_STORE, ALERT_STORE)
                 .to(OUTPUT_TOPIC, Produced.with(Serdes.String(), fraudAlertSerde));
     }
 }
