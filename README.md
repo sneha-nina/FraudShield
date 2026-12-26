@@ -118,7 +118,7 @@ docker-compose up -d
 mvn spring-boot:run
 ```
 
-Open Grafana at `http://localhost:3000` (admin/Sneha@1485)
+Open Grafana at `http://localhost:3000` (admin/password)
 
 ## Monitoring
 
